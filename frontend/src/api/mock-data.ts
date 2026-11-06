@@ -98,7 +98,7 @@ export function seedProducts(): Product[] {
     priceCents,
     currency: 'USD',
     stock,
-    coverUrl: null,
+    coverUrl: `/covers/game-${String(index + 1).padStart(2, '0')}.svg`,
     active: title !== 'Paper Comet',
     releasedOn,
   }));
