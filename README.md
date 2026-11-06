@@ -82,7 +82,7 @@ Before exposing it:
 - Use `APP_PAYMENT_PROVIDER=stripe`. **Mock mode lets anyone mark their order as paid.** The Compose ports bind
   to localhost for that reason.
 - Terminate HTTPS in front of the frontend, and set `APP_PUBLIC_BASE_URL` to the public URL.
-- Generate fresh secrets, and do not set `APP_DEMO_SEED`.
+- Generate fresh secrets, and set `APP_DEMO_SEED=false`: Compose turns the demo catalog on by default.
 - Add rate limits for `/api/v1/auth/` and a request size limit at the proxy. The API has neither.
 - Point the readiness probe at `/actuator/health/readiness`. No other actuator endpoint is exposed.
 - Back up PostgreSQL. Migrations run automatically at startup.

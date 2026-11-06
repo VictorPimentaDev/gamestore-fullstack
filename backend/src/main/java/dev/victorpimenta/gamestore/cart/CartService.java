@@ -95,6 +95,14 @@ public class CartService {
     return view(userId);
   }
 
+  /**
+   * Taken first by anything that moves both a customer's cart and stock, which rules out a deadlock
+   * between their checkout and cancel. It also makes a double submit wait for the first to commit.
+   */
+  public void lockCustomer(UUID userId) {
+    jdbc.sql("SELECT id FROM users WHERE id = ? FOR UPDATE").param(userId).query(UUID.class).single();
+  }
+
   /** Locks the lines so that they cannot change between pricing them and emptying the cart. */
   public List<CartLine> lockLines(UUID userId) {
     return jdbc.sql(

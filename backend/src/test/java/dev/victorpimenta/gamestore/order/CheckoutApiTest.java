@@ -342,6 +342,20 @@ class CheckoutApiTest extends IntegrationTest {
   }
 
   @Test
+  void expiryHasWholeSecondsSoARetrySendsTheProviderTheSameValue() throws Exception {
+    UUID orderId = placeOrder(customer, insertProduct("game", 1000, 5), 1, 1000);
+
+    java.time.Instant expiresAt =
+        jdbc.sql("SELECT expires_at FROM orders WHERE id = ?")
+            .param(orderId)
+            .query(java.time.OffsetDateTime.class)
+            .single()
+            .toInstant();
+
+    assertThat(expiresAt.getNano()).isZero();
+  }
+
+  @Test
   void orderIsReadableAfterCheckout() throws Exception {
     UUID game = insertProduct("game", 1000, 5);
     UUID orderId = placeOrder(customer, game, 2, 1000);

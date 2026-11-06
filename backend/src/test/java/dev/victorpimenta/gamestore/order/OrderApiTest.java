@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import dev.victorpimenta.gamestore.IntegrationTest;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -162,6 +163,48 @@ class OrderApiTest extends IntegrationTest {
     assertThat(stockOf(game)).isEqualTo(5);
     mvc.perform(get("/api/v1/cart").header("Authorization", bearer(customer)))
         .andExpect(jsonPath("$.items[0].quantity").value(2));
+  }
+
+  @Test
+  void cancellingWhileCheckingOutTheSameProductDoesNotDeadlock() throws Exception {
+    List<UUID> games = new ArrayList<>();
+    for (int i = 0; i < 4; i++) {
+      games.add(insertProduct("game-" + i, 100, 1000));
+    }
+    for (int round = 0; round < 15; round++) {
+      List<UUID> pending = new ArrayList<>();
+      for (int i = 0; i < 2; i++) {
+        for (UUID game : games) {
+          addToCart(customer, game, 1);
+        }
+        String body =
+            checkout(customer, UUID.randomUUID().toString(), 400)
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        pending.add(UUID.fromString(JsonPath.read(body, "$.orderId")));
+      }
+      for (UUID game : games) {
+        addToCart(customer, game, 1);
+      }
+
+      List<Callable<Integer>> racers = new ArrayList<>();
+      for (UUID orderId : pending) {
+        racers.add(() -> cancel(customer, orderId).andReturn().getResponse().getStatus());
+      }
+      racers.add(
+          () ->
+              checkout(customer, UUID.randomUUID().toString(), 400)
+                  .andReturn()
+                  .getResponse()
+                  .getStatus());
+      try (ExecutorService pool = Executors.newFixedThreadPool(racers.size())) {
+        for (Future<Integer> result : pool.invokeAll(racers)) {
+          // A checkout may legitimately lose to a cancel that changed the cart (409), never 500.
+          assertThat(result.get()).isLessThan(500);
+        }
+      }
+    }
   }
 
   @Test

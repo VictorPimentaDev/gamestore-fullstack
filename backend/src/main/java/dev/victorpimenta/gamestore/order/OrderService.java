@@ -106,6 +106,7 @@ public class OrderService {
     Changed changed =
         tx.execute(
             status -> {
+              carts.lockCustomer(userId);
               Order order =
                   orders
                       .lockById(orderId)

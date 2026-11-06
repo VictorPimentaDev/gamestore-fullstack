@@ -16,6 +16,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -28,7 +29,6 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -58,7 +58,6 @@ class CheckoutService {
   private final CartService carts;
   private final PaymentGateway gateway;
   private final ReturnUrls urls;
-  private final JdbcClient jdbc;
   private final TransactionTemplate tx;
 
   CheckoutService(
@@ -67,14 +66,12 @@ class CheckoutService {
       CartService carts,
       PaymentGateway gateway,
       ReturnUrls urls,
-      JdbcClient jdbc,
       TransactionTemplate tx) {
     this.orders = orders;
     this.products = products;
     this.carts = carts;
     this.gateway = gateway;
     this.urls = urls;
-    this.jdbc = jdbc;
     this.tx = tx;
   }
 
@@ -90,9 +87,9 @@ class CheckoutService {
   }
 
   private Placed place(UUID userId, String key, String requestHash, CheckoutRequest request) {
-    // Serializes this customer's checkouts. A double submit waits here until the first one commits,
-    // then finds its order below, instead of finding an empty cart.
-    jdbc.sql("SELECT id FROM users WHERE id = ? FOR UPDATE").param(userId).query(UUID.class).single();
+    // A double submit waits here until the first one commits, then finds its order below instead of
+    // finding an empty cart.
+    carts.lockCustomer(userId);
 
     Optional<Order> existing = orders.findByUserIdAndIdempotencyKey(userId, key);
     if (existing.isPresent()) {
@@ -138,7 +135,8 @@ class CheckoutService {
             request,
             Product.CURRENCY,
             items,
-            Instant.now().plus(ORDER_TTL));
+            // Whole seconds: the value must read back identically on a retry, and the database rounds.
+            Instant.now().plus(ORDER_TTL).truncatedTo(ChronoUnit.SECONDS));
     if (order.getTotalCents() != request.expectedTotalCents()) {
       throw new ApiException(
               HttpStatus.CONFLICT, "PRICE_CHANGED", "The total changed since you last saw it")
