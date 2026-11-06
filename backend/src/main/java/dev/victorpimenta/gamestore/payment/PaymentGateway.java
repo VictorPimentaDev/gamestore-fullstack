@@ -1,0 +1,27 @@
+package dev.victorpimenta.gamestore.payment;
+
+import java.util.List;
+import java.util.UUID;
+
+public interface PaymentGateway {
+
+  record Line(String title, int unitPriceCents, int quantity) {}
+
+  record PaymentRequest(
+      UUID orderId,
+      String email,
+      String currency,
+      List<Line> lines,
+      String successUrl,
+      String cancelUrl) {}
+
+  record PaymentSession(String id, String url) {}
+
+  /** Safe to repeat for the same order: it must not open a second payable session. */
+  PaymentSession createSession(PaymentRequest request);
+
+  void expireSession(String sessionId);
+
+  /** Told to the frontend so the UI can say that no real money moves. */
+  String mode();
+}

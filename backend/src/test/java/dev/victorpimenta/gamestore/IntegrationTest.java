@@ -1,6 +1,7 @@
 package dev.victorpimenta.gamestore;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
@@ -18,6 +19,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 /** Boots the whole app against a real PostgreSQL shared by every test class. */
@@ -120,6 +122,54 @@ public abstract class IntegrationTest {
     return jdbc.sql("SELECT stock FROM products WHERE id = ?")
         .param(productId)
         .query(Integer.class)
+        .single();
+  }
+
+  protected void addToCart(String token, UUID productId, int quantity) throws Exception {
+    mvc.perform(
+            put("/api/v1/cart/items/" + productId)
+                .header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"quantity\":" + quantity + "}"))
+        .andExpect(status().isOk());
+  }
+
+  protected static String checkoutBody(long expectedTotalCents) {
+    return """
+        {"customerName":"Ada Example","email":"ada@example.com",
+         "address":{"line1":"1 Example St","city":"Springfield","region":"IL","postalCode":"62701","country":"US"},
+         "expectedTotalCents":%d}
+        """
+        .formatted(expectedTotalCents);
+  }
+
+  protected ResultActions checkout(String token, String key, long expectedTotalCents)
+      throws Exception {
+    return mvc.perform(
+        post("/api/v1/checkout")
+            .header("Authorization", bearer(token))
+            .header("Idempotency-Key", key)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(checkoutBody(expectedTotalCents)));
+  }
+
+  /** Runs a whole checkout for one product and returns the new order id. */
+  protected UUID placeOrder(String token, UUID productId, int quantity, int unitPriceCents)
+      throws Exception {
+    addToCart(token, productId, quantity);
+    String body =
+        checkout(token, UUID.randomUUID().toString(), (long) quantity * unitPriceCents)
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    return UUID.fromString(JsonPath.read(body, "$.orderId"));
+  }
+
+  protected String statusOf(UUID orderId) {
+    return jdbc.sql("SELECT status FROM orders WHERE id = ?")
+        .param(orderId)
+        .query(String.class)
         .single();
   }
 }

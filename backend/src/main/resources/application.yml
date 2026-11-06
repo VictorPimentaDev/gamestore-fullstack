@@ -43,3 +43,5 @@ app:
     email: ${APP_ADMIN_EMAIL:}
     password: ${APP_ADMIN_PASSWORD:}
   demo-seed: ${APP_DEMO_SEED:false}
+  orders:
+    sweep-interval: PT1M

@@ -1,3 +1,6 @@
 app:
   jwt:
     secret: test-only-signing-key-test-only-signing-key
+  orders:
+    # Tests call the sweeper directly so that it cannot race them.
+    sweep-interval: PT1H
