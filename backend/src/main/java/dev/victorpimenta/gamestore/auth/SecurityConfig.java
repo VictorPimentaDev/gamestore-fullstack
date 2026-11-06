@@ -19,12 +19,32 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
 @Configuration
 class SecurityConfig {
+
+  private static final PathPatternRequestMatcher.Builder PATHS = PathPatternRequestMatcher.withDefaults();
+
+  /**
+   * Reachable without a token. Webhooks and the mock page are authenticated by the provider signature
+   * and an unguessable session id.
+   */
+  private static final RequestMatcher PUBLIC =
+      new OrRequestMatcher(
+          PATHS.matcher("/api/v1/auth/register"),
+          PATHS.matcher("/api/v1/auth/login"),
+          PATHS.matcher(HttpMethod.GET, "/api/v1/products/**"),
+          PATHS.matcher("/api/v1/webhooks/stripe"),
+          PATHS.matcher("/api/v1/mock-checkout/**"),
+          PATHS.matcher("/actuator/health/**"));
 
   @Bean
   SecurityFilterChain apiSecurity(HttpSecurity http, ObjectMapper json) throws Exception {
@@ -55,14 +75,7 @@ class SecurityConfig {
             auth ->
                 auth.dispatcherTypeMatchers(DispatcherType.ERROR)
                     .permitAll()
-                    .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login")
-                    .permitAll()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/**")
-                    .permitAll()
-                    // Authenticated by the provider signature and an unguessable session id.
-                    .requestMatchers("/api/v1/webhooks/stripe", "/api/v1/mock-checkout/**")
-                    .permitAll()
-                    .requestMatchers("/actuator/health", "/actuator/health/**")
+                    .requestMatchers(PUBLIC)
                     .permitAll()
                     .requestMatchers("/api/v1/admin/**")
                     .hasRole(Role.ADMIN.name())
@@ -71,6 +84,7 @@ class SecurityConfig {
         .oauth2ResourceServer(
             oauth ->
                 oauth
+                    .bearerTokenResolver(ignoringTokensOnPublicRoutes())
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(rolesFromToken()))
                     .authenticationEntryPoint(unauthenticated)
                     .accessDeniedHandler(forbidden))
@@ -87,6 +101,12 @@ class SecurityConfig {
   @Bean
   PasswordEncoder passwordEncoder() {
     return new BCryptPasswordEncoder();
+  }
+
+  /** Otherwise a token that expired mid-session would get 401 from the catalog and even from login. */
+  private static BearerTokenResolver ignoringTokensOnPublicRoutes() {
+    DefaultBearerTokenResolver resolver = new DefaultBearerTokenResolver();
+    return request -> PUBLIC.matches(request) ? null : resolver.resolve(request);
   }
 
   private static JwtAuthenticationConverter rolesFromToken() {

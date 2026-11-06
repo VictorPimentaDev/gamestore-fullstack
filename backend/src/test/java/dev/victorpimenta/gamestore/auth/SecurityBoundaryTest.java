@@ -2,6 +2,7 @@ package dev.victorpimenta.gamestore.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -82,6 +83,31 @@ class SecurityBoundaryTest extends IntegrationTest {
   void expiredTokenIsRejected() throws Exception {
     assertRejected(
         signedToken(signingKey, "gamestore", Instant.now().minus(Duration.ofMinutes(5)), "ADMIN"));
+  }
+
+  @Test
+  void publicRoutesIgnoreAStaleTokenSoExpiryDoesNotBreakBrowsingOrSigningIn() throws Exception {
+    String expired =
+        signedToken(signingKey, "gamestore", Instant.now().minus(Duration.ofMinutes(5)), "CUSTOMER");
+
+    for (String token : List.of(expired, "not-a-jwt")) {
+      mvc.perform(get("/api/v1/products").header("Authorization", bearer(token)))
+          .andExpect(status().isOk());
+      mvc.perform(get("/api/v1/products/facets").header("Authorization", bearer(token)))
+          .andExpect(status().isOk());
+      // INVALID_CREDENTIALS proves the login itself ran, instead of the token being rejected.
+      mvc.perform(
+              post("/api/v1/auth/login")
+                  .header("Authorization", bearer(token))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"email\":\"nobody@example.com\",\"password\":\"wrong-password\"}"))
+          .andExpect(status().isUnauthorized())
+          .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+      // Only reads of the catalog are public.
+      mvc.perform(post("/api/v1/products").header("Authorization", bearer(token)))
+          .andExpect(status().isUnauthorized())
+          .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
   }
 
   @Test
