@@ -1,4 +1,6 @@
 app:
+  payment:
+    provider: mock
   jwt:
     secret: test-only-signing-key-test-only-signing-key
   orders:

@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.HtmlUtils;
 
 /**
  * The provider's hosted page, for local demos. It redirects to the same return URLs and feeds the
@@ -81,8 +82,8 @@ class MockCheckoutController {
     OrderResponse order = orders.getByPaymentSession(sessionId);
     String body =
         order.status() == OrderStatus.PENDING_PAYMENT
-            ? ACTIONS.formatted(urls.cancelled(order.id()))
-            : CLOSED.formatted(urls.order(order.id()));
+            ? ACTIONS.formatted(HtmlUtils.htmlEscape(urls.cancelled(order.id())))
+            : CLOSED.formatted(HtmlUtils.htmlEscape(urls.order(order.id())));
     String total =
         String.format(
             Locale.ROOT,

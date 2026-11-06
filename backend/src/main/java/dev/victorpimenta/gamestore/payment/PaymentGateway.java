@@ -1,5 +1,6 @@
 package dev.victorpimenta.gamestore.payment;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -13,7 +14,8 @@ public interface PaymentGateway {
       String currency,
       List<Line> lines,
       String successUrl,
-      String cancelUrl) {}
+      String cancelUrl,
+      Instant expiresAt) {}
 
   record PaymentSession(String id, String url) {}
 

@@ -44,7 +44,10 @@ class CheckoutService {
 
   private record Placed(OrderResponse order, boolean replayed) {}
 
-  /** Longer than the provider's 30-minute minimum session, so the provider normally expires first. */
+  /**
+   * The payment session shares this expiry, so a retry repeats identical parameters. It must exceed
+   * Stripe's 30-minute minimum; the margin leaves room to retry after a provider failure.
+   */
   private static final Duration ORDER_TTL = Duration.ofMinutes(35);
 
   private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("[A-Za-z0-9_-]{8,128}");
@@ -168,7 +171,8 @@ class CheckoutService {
                                   item.title(), item.unitPriceCents(), item.quantity()))
                       .toList(),
                   urls.success(order.id()),
-                  urls.cancelled(order.id())));
+                  urls.cancelled(order.id()),
+                  order.expiresAt()));
     } catch (PaymentGatewayException e) {
       log.error("Could not open a payment session for order {}", order.id(), e);
       throw new ApiException(
