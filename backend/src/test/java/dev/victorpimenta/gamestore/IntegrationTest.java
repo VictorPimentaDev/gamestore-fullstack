@@ -91,4 +91,35 @@ public abstract class IntegrationTest {
   protected static String bearer(String token) {
     return "Bearer " + token;
   }
+
+  protected UUID insertProduct(String slug, int priceCents, int stock) {
+    return insertProduct(slug, slug, "RPG", "PC", priceCents, stock, true);
+  }
+
+  protected UUID insertProduct(
+      String slug,
+      String title,
+      String genre,
+      String platform,
+      int priceCents,
+      int stock,
+      boolean active) {
+    UUID id = UUID.randomUUID();
+    jdbc.sql(
+            """
+            INSERT INTO products
+              (id, slug, title, summary, description, genre, platform, price_cents, stock, active, released_on)
+            VALUES (?, ?, ?, 'A summary', 'A description', ?, ?, ?, ?, ?, '2026-01-15')
+            """)
+        .params(id, slug, title, genre, platform, priceCents, stock, active)
+        .update();
+    return id;
+  }
+
+  protected int stockOf(UUID productId) {
+    return jdbc.sql("SELECT stock FROM products WHERE id = ?")
+        .param(productId)
+        .query(Integer.class)
+        .single();
+  }
 }
