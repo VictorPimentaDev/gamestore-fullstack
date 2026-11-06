@@ -92,6 +92,16 @@ class CatalogApiTest extends IntegrationTest {
   }
 
   @Test
+  void newestMeansMostRecentlyReleasedNotMostRecentlyAdded() throws Exception {
+    jdbc.sql("UPDATE products SET released_on = '2026-09-01' WHERE slug = 'alpha'").update();
+    jdbc.sql("UPDATE products SET released_on = '2026-06-01' WHERE slug = 'charlie'").update();
+    jdbc.sql("UPDATE products SET released_on = '2026-03-01' WHERE slug = 'bravo'").update();
+
+    list("sort=newest").andExpect(jsonPath("$.content[*].slug", contains("alpha", "charlie", "bravo")));
+    list("").andExpect(jsonPath("$.content[*].slug", contains("alpha", "charlie", "bravo")));
+  }
+
+  @Test
   void paginationIsBounded() throws Exception {
     list("size=2&page=1&sort=title")
         .andExpect(jsonPath("$.content[*].slug", contains("charlie")))

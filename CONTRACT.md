@@ -62,7 +62,7 @@ no stock left, or an amount mismatch). An admin resolves it.
 | `GET /products/{slug}` | 200 `Product`, 404 when unknown or inactive |
 | `GET /products/facets` | 200 `{ genres: string[], platforms: string[] }` |
 
-`sort` is `newest` (default), `title`, `price_asc` or `price_desc`. `size` is 1 to 100, default 12.
+`sort` is `newest` (default, by `releasedOn`), `title`, `price_asc` or `price_desc`. `size` is 1 to 100, default 12.
 
 ## Cart (authenticated)
 

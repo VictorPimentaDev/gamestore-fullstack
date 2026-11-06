@@ -23,7 +23,7 @@ class ProductController {
   /** Every sort ends on id so that pages stay stable when the primary key ties. */
   private static final Map<String, Sort> SORTS =
       Map.of(
-          "newest", Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")),
+          "newest", Sort.by(Sort.Order.desc("releasedOn"), Sort.Order.desc("createdAt"), Sort.Order.asc("id")),
           "title", Sort.by(Sort.Order.asc("title").ignoreCase(), Sort.Order.asc("id")),
           "price_asc", Sort.by(Sort.Order.asc("priceCents"), Sort.Order.asc("id")),
           "price_desc", Sort.by(Sort.Order.desc("priceCents"), Sort.Order.asc("id")));
