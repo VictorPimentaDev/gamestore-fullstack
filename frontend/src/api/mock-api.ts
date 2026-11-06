@@ -181,9 +181,9 @@ class MockStore implements MockApi {
         title: product.title,
         coverUrl: product.coverUrl,
         quantity: line.quantity,
-        unitPriceCents: line.unitPriceCents,
-        lineTotalCents: line.unitPriceCents * line.quantity,
-        availableStock: product.stock,
+        unitPriceCents: product.priceCents,
+        lineTotalCents: product.priceCents * line.quantity,
+        availableStock: product.active ? product.stock : 0,
       };
     });
     return {
@@ -270,7 +270,7 @@ class MockStore implements MockApi {
       const { id: userId } = this.currentUser();
       const product = this.productById(productId);
       if (!product.active) throw notFound('That game');
-      if (!Number.isSafeInteger(quantity) || quantity < 1) throw new ApiError(400, 'Quantity must be a positive whole number.');
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 20) throw new ApiError(400, 'Quantity must be a positive whole number.');
       if (quantity > product.stock) {
         throw new ApiError(409, `Only ${String(product.stock)} left of ${product.title}.`, 'OUT_OF_STOCK');
       }
@@ -310,12 +310,14 @@ class MockStore implements MockApi {
 
   private createOrder(user: StoredUser, request: CheckoutRequest): StoredOrder {
     const cart = this.cartView(user.id);
-    for (const item of cart.items) this.productById(item.productId).stock -= item.quantity;
+    for (const item of cart.items) { const p = this.productById(item.productId); p.stock -= item.quantity; p.version++; }
     this.state.carts[user.id] = [];
     const order: StoredOrder = {
       id: `ord-${String(this.state.nextId++)}`,
       userId: user.id,
       status: 'PENDING_PAYMENT',
+      checkoutUrl: null,
+      expiresAt: new Date(Date.now() + 35 * 60_000).toISOString(),
       totalCents: cart.subtotalCents,
       currency: cart.currency,
       createdAt: new Date().toISOString(),
@@ -329,6 +331,7 @@ class MockStore implements MockApi {
       })),
       ...request,
     };
+    order.checkoutUrl = `/test-checkout/${order.id}`;
     this.state.orders.unshift(order);
     return order;
   }
@@ -343,9 +346,11 @@ class MockStore implements MockApi {
         if (replay.fingerprint !== fingerprint) {
           throw new ApiError(422, 'This checkout was already submitted with other details.', 'IDEMPOTENCY_MISMATCH');
         }
-        return replay.result;
+        const order = this.ownOrder(replay.result.orderId);
+        return { ...replay.result, checkoutUrl: order.status === 'PENDING_PAYMENT' ? order.checkoutUrl : null };
       }
       this.assertCartStillValid(user.id);
+      if (request.expectedTotalCents !== this.cartView(user.id).subtotalCents) throw new ApiError(409, 'A price changed. Review your cart.', 'PRICE_CHANGED');
       const order = this.createOrder(user, request);
       const result: CheckoutResult = {
         orderId: order.id,
@@ -366,12 +371,13 @@ class MockStore implements MockApi {
       // A replayed webhook must not settle an order twice.
       if (order.status !== 'PENDING_PAYMENT') return;
       order.status = outcome;
+      order.checkoutUrl = null;
       if (outcome === 'PAYMENT_FAILED') this.releaseStock(order);
     });
   }
 
   private releaseStock(order: StoredOrder): void {
-    for (const item of order.items) this.productById(item.productId).stock += item.quantity;
+    for (const item of order.items) { const p = this.productById(item.productId); p.stock += item.quantity; p.version++; }
   }
 
   private ownOrder(id: string): StoredOrder {
@@ -392,6 +398,32 @@ class MockStore implements MockApi {
     return this.respond(() => {
       const { userId: _userId, ...order } = this.ownOrder(id);
       void _userId;
+      return order;
+    });
+  }
+
+  cancelOrder(id: string): Promise<Order> {
+    return this.respond(() => {
+      const order = this.ownOrder(id);
+      if (order.status === 'CANCELLED') return order;
+      if (order.status !== 'PENDING_PAYMENT') throw new ApiError(409, 'This order cannot be cancelled.');
+      this.releaseStock(order);
+      for (const item of order.items) {
+        const lines = this.cartLines(order.userId);
+        const existing = lines.find((line) => line.productId === item.productId);
+        if (existing) existing.quantity += item.quantity;
+        else lines.push({ productId: item.productId, quantity: item.quantity, unitPriceCents: item.unitPriceCents });
+      }
+      order.status = 'CANCELLED'; order.checkoutUrl = null;
+      return order;
+    });
+  }
+
+  adminGetOrder(id: string): Promise<Order> {
+    return this.respond(() => {
+      this.requireAdmin();
+      const order = this.state.orders.find((item) => item.id === id);
+      if (!order) throw notFound('Order');
       return order;
     });
   }
@@ -418,7 +450,7 @@ class MockStore implements MockApi {
     else if (this.state.products.some((product) => product.slug === input.slug && product.id !== ownId)) {
       errors.slug = 'Another game already uses this slug.';
     }
-    if (!Number.isInteger(input.priceCents) || input.priceCents < 0) errors.priceCents = 'Enter a valid price.';
+    if (!Number.isInteger(input.priceCents) || input.priceCents < 50 || input.priceCents > 99999) errors.priceCents = 'Enter a valid price.';
     if (!Number.isInteger(input.stock) || input.stock < 0) errors.stock = 'Enter a whole number, 0 or more.';
     if (Object.keys(errors).length > 0) {
       throw new ApiError(400, 'Please check the highlighted fields.', 'VALIDATION', errors);
@@ -429,7 +461,7 @@ class MockStore implements MockApi {
     return this.respond(() => {
       this.requireAdmin();
       this.validate(input);
-      const product: Product = { ...input, id: `p-${String(this.state.nextId++)}` };
+      const product: Product = { ...input, currency: CURRENCY, version: 0, id: `p-${String(this.state.nextId++)}` };
       this.state.products.push(product);
       return product;
     });
@@ -439,8 +471,9 @@ class MockStore implements MockApi {
     return this.respond(() => {
       this.requireAdmin();
       const existing = this.productById(id);
+      if (input.version !== existing.version) throw new ApiError(409, 'This game changed. Reload before saving.', 'STALE_VERSION');
       this.validate(input, id);
-      Object.assign(existing, input, { id });
+      Object.assign(existing, input, { id, version: existing.version + 1 });
       return existing;
     });
   }
@@ -470,6 +503,7 @@ class MockStore implements MockApi {
       }
       if (order.status === 'PENDING_PAYMENT' && (status === 'PAYMENT_FAILED' || status === 'CANCELLED')) this.releaseStock(order);
       order.status = status;
+      order.checkoutUrl = null;
       const { userId: _userId, ...view } = order;
       void _userId;
       return view;

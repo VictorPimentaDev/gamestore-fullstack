@@ -33,7 +33,7 @@ it('ignores malformed persisted guest data', async () => {
 });
 it('reuses checkout keys after network errors and refuses changed details', async () => {
   await store.signIn({ email: 'customer@carthouse.test', password: DEMO_PASSWORD });
-  const form: CheckoutRequest = { customerName: 'Demo', email: 'demo@example.test', address: { line1: '1 Test', city: 'Test', region: 'CA', postalCode: '12345', country: 'US' } };
+  const form: CheckoutRequest = { expectedTotalCents: 1499, customerName: 'Demo', email: 'demo@example.test', address: { line1: '1 Test', city: 'Test', region: 'CA', postalCode: '12345', country: 'US' } };
   const send = vi.spyOn(store.api, 'checkout').mockRejectedValue(new Error('Offline'));
   await expect(store.checkout(form)).rejects.toThrow('Offline');
   await expect(store.checkout(form)).rejects.toThrow('Offline');
@@ -47,4 +47,11 @@ it('only permits same-origin or Stripe HTTPS checkout targets', () => {
   for (const target of ['javascript:alert(1)', '//evil.test', 'https://checkout.stripe.com.evil.test', 'https://name@checkout.stripe.com']) {
     expect(() => checkoutTarget(target, 'https://store.test')).toThrow();
   }
+});
+it('restores tab-scoped authorization after a provider redirect', async () => {
+  await store.signIn({ email: 'customer@carthouse.test', password: DEMO_PASSWORD });
+  const reloaded = new Store(localStorage, sessionStorage);
+  expect(reloaded.token).toBe(store.token);
+  store.signOut();
+  expect(new Store(localStorage, sessionStorage).token).toBeNull();
 });

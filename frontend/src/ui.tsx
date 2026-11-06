@@ -48,9 +48,9 @@ export function Shell() {
   const nav = useNavigation();
   const location = useLocation();
   const main = useRef<HTMLElement>(null);
-  useEffect(() => { main.current?.focus(); }, [location.pathname]);
+  useEffect(() => { main.current?.focus({ preventScroll: true }); window.scrollTo(0, 0); }, [location.pathname]);
   return <><a className="skip" href="#main">Skip to content</a>
-    <div className="test-strip" role="region" aria-label="Checkout mode"><span className="dot" />TEST MODE · {store.demo ? 'LOCAL DEMO / NO PAYMENTS' : 'STRIPE TEST CHECKOUT ONLY'}</div>
+    <div className="test-strip" role="region" aria-label="Checkout mode"><span className="dot" />TEST MODE · {store.demo ? 'LOCAL DEMO / NO PAYMENTS' : 'TEST / SERVER MOCK CHECKOUT ONLY'}</div>
     <header className="header"><Link className="brand" to="/" aria-label="Carthouse home"><span aria-hidden="true">▦</span> CARTHOUSE<span className="brand-period">✳</span></Link>
       <nav aria-label="Main navigation"><NavLink to="/" end>Discover</NavLink><NavLink to="/orders">Orders</NavLink>
         {store.user?.roles.includes('ADMIN') && <NavLink to="/admin">Admin</NavLink>}

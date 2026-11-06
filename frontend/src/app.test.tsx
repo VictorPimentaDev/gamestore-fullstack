@@ -65,3 +65,12 @@ it.each(['/', '/games/tin-harvest', '/cart', '/login', '/register', '/orders', '
   const result = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' ')}`)).toEqual([]);
 });
+
+it('restores the cart when the provider returns a cancelled order', async () => {
+  const { store, router } = await start('/', true);
+  await store.api.setCartItem('p-004', 1);
+  const result = await store.api.checkout('cancel-return', { expectedTotalCents: 1499, customerName: 'Demo', email: 'demo@example.test', address: { line1: '1 Test', city: 'Demo', region: 'CA', postalCode: '12345', country: 'US' } });
+  await router.navigate(`/cart?checkout=cancelled&orderId=${result.orderId}`);
+  expect(await screen.findByRole('heading', { name: 'Tin Harvest', level: 2 })).toBeVisible();
+  expect((await store.api.getOrder(result.orderId)).status).toBe('CANCELLED');
+});

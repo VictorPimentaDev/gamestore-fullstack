@@ -109,6 +109,7 @@ describe('http adapter', () => {
     it('sends the idempotency key on checkout', async () => {
       fetchStub.mockResolvedValue(json({ orderId: 'o1', checkoutUrl: '/x', mode: 'test' }, 201));
       const request = {
+        expectedTotalCents: 100,
         customerName: 'Ada',
         email: 'ada@b.test',
         address: { line1: '1 Main', city: 'X', region: 'Y', postalCode: '1', country: 'US' },
@@ -128,7 +129,7 @@ describe('http adapter', () => {
     it('covers the admin endpoints', async () => {
       const input = {
         slug: 's', title: 't', summary: 'u', description: 'd', genre: 'g', platform: 'p',
-        priceCents: 100, currency: 'USD', stock: 1, coverUrl: null, active: true, releasedOn: '2026-01-01',
+        priceCents: 100, version: 3, stock: 1, coverUrl: null, active: true, releasedOn: '2026-01-01',
       };
       const cases: [() => Promise<unknown>, string, string][] = [
         [() => api().adminListProducts({ q: 'x', page: 0, size: 20 }), 'GET', '/api/v1/admin/products?q=x&page=0&size=20'],
@@ -136,6 +137,8 @@ describe('http adapter', () => {
         [() => api().adminCreateProduct(input), 'POST', '/api/v1/admin/products'],
         [() => api().adminUpdateProduct('p1', input), 'PUT', '/api/v1/admin/products/p1'],
         [() => api().adminListOrders({ status: 'PAID', page: 0, size: 20 }), 'GET', '/api/v1/admin/orders?status=PAID&page=0&size=20'],
+        [() => api().cancelOrder('o1'), 'POST', '/api/v1/orders/o1/cancel'],
+        [() => api().adminGetOrder('o1'), 'GET', '/api/v1/admin/orders/o1'],
         [() => api().adminSetOrderStatus('o1', 'FULFILLED'), 'PATCH', '/api/v1/admin/orders/o1/status'],
       ];
       for (const [call, method, url] of cases) {

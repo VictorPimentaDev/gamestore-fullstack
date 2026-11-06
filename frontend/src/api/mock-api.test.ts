@@ -5,6 +5,7 @@ import type { CheckoutRequest, ProductInput, ProductQuery } from './types';
 const CUSTOMER = 'customer@carthouse.test';
 const ADMIN = 'admin@carthouse.test';
 const FORM: CheckoutRequest = {
+  expectedTotalCents: 2998,
   customerName: 'Ada Example',
   email: CUSTOMER,
   address: { line1: '1 Main St', city: 'Springfield', region: 'IL', postalCode: '62701', country: 'US' },
@@ -60,10 +61,10 @@ describe('mock store enforces the same rules as the server', () => {
     await signIn(CUSTOMER);
     const before = await productIn('tin-harvest');
     await api.setCartItem(before.id, 1);
-    const { orderId } = await api.checkout('restock', FORM);
+    const { orderId } = await api.checkout('restock', { ...FORM, expectedTotalCents: 1499 });
     await api.simulatePayment(orderId, 'PAYMENT_FAILED');
     await signIn(ADMIN);
-    await api.adminSetOrderStatus(orderId, 'CANCELLED');
+    await expect(api.adminSetOrderStatus(orderId, 'CANCELLED')).rejects.toMatchObject({ status: 409 });
     expect((await productIn('tin-harvest')).stock).toBe(before.stock);
   });
 
@@ -185,7 +186,7 @@ describe('mock store enforces the same rules as the server', () => {
       await expect(api.checkout('k1', FORM)).rejects.toMatchObject({ status: 409, code: 'PRICE_CHANGED' });
       const repriced = await api.getCart();
       expect(repriced.items[0]?.unitPriceCents).toBe(tin.priceCents + 500);
-      await expect(api.checkout('k2', FORM)).resolves.toMatchObject({ totalCents: (tin.priceCents + 500) * 2 });
+      await expect(api.checkout('k2', { ...FORM, expectedTotalCents: repriced.subtotalCents })).resolves.toMatchObject({ totalCents: (tin.priceCents + 500) * 2 });
     });
 
     it('catches stock sold out after the item went into the cart', async () => {
@@ -213,12 +214,29 @@ describe('mock store enforces the same rules as the server', () => {
     });
   });
 
+  it('cancels and restores an order exactly once', async () => {
+    await signIn(CUSTOMER);
+    await api.setCartItem('p-004', 2);
+    const { orderId } = await api.checkout('cancel-order', FORM);
+    await api.cancelOrder(orderId);
+    await api.cancelOrder(orderId);
+    expect((await api.getCart()).items[0]?.quantity).toBe(2);
+    expect((await productIn('tin-harvest')).stock).toBe(64);
+  });
+
+  it('rejects an old product version', async () => {
+    await signIn(ADMIN);
+    const p = await api.adminGetProduct('p-004');
+    await api.adminUpdateProduct(p.id, { ...p, stock: 4 });
+    await expect(api.adminUpdateProduct(p.id, { ...p, stock: 8 })).rejects.toMatchObject({ code: 'STALE_VERSION' });
+  });
+
   describe('orders', () => {
     it('never shows one customer the orders of another', async () => {
       await signIn(CUSTOMER);
       const tin = await productIn('tin-harvest');
       await api.setCartItem(tin.id, 1);
-      const { orderId } = await api.checkout('k1', FORM);
+      const { orderId } = await api.checkout('k1', { ...FORM, expectedTotalCents: 1499 });
 
       const other = await api.register({ name: 'Other', email: 'other@carthouse.test', password: 'long-enough-1' });
       token = other.accessToken;
@@ -236,7 +254,6 @@ describe('mock store enforces the same rules as the server', () => {
       genre: 'Puzzle',
       platform: 'Desktop',
       priceCents: 1000,
-      currency: 'USD',
       stock: 5,
       coverUrl: null,
       active: true,
@@ -277,7 +294,7 @@ describe('mock store enforces the same rules as the server', () => {
       const created = await api.adminCreateProduct(draft);
       await expect(api.getProduct('new-game')).resolves.toMatchObject({ id: created.id });
 
-      await api.adminUpdateProduct(created.id, { ...draft, title: 'Renamed' });
+      await api.adminUpdateProduct(created.id, { ...draft, version: created.version, title: 'Renamed' });
       await expect(api.adminGetProduct(created.id)).resolves.toMatchObject({ title: 'Renamed' });
 
       await api.adminDeactivateProduct(created.id);
@@ -289,11 +306,14 @@ describe('mock store enforces the same rules as the server', () => {
       await signIn(CUSTOMER);
       const tin = await productIn('tin-harvest');
       await api.setCartItem(tin.id, 1);
-      const { orderId } = await api.checkout('k1', FORM);
+      const { orderId } = await api.checkout('k1', { ...FORM, expectedTotalCents: 1499 });
 
       await signIn(ADMIN);
       await expect(api.adminSetOrderStatus(orderId, 'FULFILLED')).rejects.toMatchObject({ status: 409 });
-      await api.adminSetOrderStatus(orderId, 'PAID');
+      await expect(api.adminSetOrderStatus(orderId, 'PAID')).rejects.toMatchObject({ status: 409 });
+      await signIn(CUSTOMER);
+      await api.simulatePayment(orderId, 'PAID');
+      await signIn(ADMIN);
       await expect(api.adminSetOrderStatus(orderId, 'FULFILLED')).resolves.toMatchObject({ status: 'FULFILLED' });
 
       const listed = await api.adminListOrders({ status: 'FULFILLED', page: 0, size: 10 });

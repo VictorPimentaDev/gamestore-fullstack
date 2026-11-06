@@ -113,6 +113,9 @@ export function createHttpApi(options: HttpApiOptions): StoreApi {
     listOrders: (query, signal) => request<Page<OrderSummary>>('/orders', { query, signal }),
     getOrder: (id, signal) => request<Order>(`/orders/${seg(id)}`, { signal }),
 
+    cancelOrder: (id) => request<Order>(`/orders/${seg(id)}/cancel`, { method: 'POST' }),
+    adminGetOrder: (id, signal) => request<Order>(`/admin/orders/${seg(id)}`, { signal }),
+
     adminListProducts: (query, signal) => request<Page<Product>>('/admin/products', { query, signal }),
     adminGetProduct: (id, signal) => request<Product>(`/admin/products/${seg(id)}`, { signal }),
     adminCreateProduct: (body) => request<Product>('/admin/products', { method: 'POST', body }),

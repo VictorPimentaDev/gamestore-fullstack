@@ -13,11 +13,11 @@ export function AdminProducts() {
 }
 export function AdminProduct() {
   const p = useLoaderData<Product | null>();
-  return <section className="section narrow"><p className="eyebrow">ADMIN / GAME EDITOR</p><h1>{p ? 'Edit game' : 'Add a new world.'}</h1><AdminNav /><ActionMessage /><Form method="post" className="panel stack">
-    <Field label="Title" name="title" required defaultValue={p?.title} maxLength={120} /><Field label="Slug" name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" defaultValue={p?.slug} />
+  return <section className="section narrow"><p className="eyebrow">ADMIN / GAME EDITOR</p><h1>{p ? 'Edit game' : 'Add a new world.'}</h1><AdminNav /><ActionMessage /><p><Link to="." reloadDocument>Reload current version</Link> if another edit changed this game.</p><Form method="post" className="panel stack">
+    <input type="hidden" name="version" value={p?.version ?? 0} /><Field label="Title" name="title" required defaultValue={p?.title} maxLength={120} /><Field label="Slug" name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" defaultValue={p?.slug} />
     <Field label="Summary" name="summary" required defaultValue={p?.summary} maxLength={300} /><label className="field">Description<textarea name="description" required rows={5} defaultValue={p?.description} /></label>
     <div className="field-pair"><Field label="Genre" name="genre" required defaultValue={p?.genre} /><Field label="Platform" name="platform" required defaultValue={p?.platform} /></div>
-    <div className="field-pair"><Field label="Price (USD)" name="price" type="number" required min="0" step="0.01" defaultValue={p ? centsToInput(p.priceCents) : ''} /><Field label="Stock" name="stock" type="number" required min="0" step="1" defaultValue={p?.stock ?? 0} /></div>
+    <div className="field-pair"><Field label="Price (USD)" name="price" type="number" required min="0.50" max="999.99" step="0.01" defaultValue={p ? centsToInput(p.priceCents) : ''} /><Field label="Stock" name="stock" type="number" required min="0" step="1" defaultValue={p?.stock ?? 0} /></div>
     <Field label="Release date" name="releasedOn" type="date" required defaultValue={p?.releasedOn} /><Field label="Cover URL (optional)" name="coverUrl" defaultValue={p?.coverUrl ?? ''} placeholder="/covers/original.svg" />
     <label className="check"><input name="active" type="checkbox" defaultChecked={p?.active ?? true} />Available in catalog</label><Submit name="intent" value="save">Save game</Submit>
     {p?.active && <button className="secondary" name="intent" value="deactivate" formNoValidate>Deactivate game</button>}<small>Deactivation hides the game from the public catalog and preserves its order history.</small>

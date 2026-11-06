@@ -39,9 +39,10 @@ export interface Product {
   coverUrl: string | null;
   active: boolean;
   releasedOn: string;
+  version: number;
 }
 
-export type ProductInput = Omit<Product, 'id'>;
+export type ProductInput = Omit<Product, 'id' | 'version' | 'currency'> & { version?: number };
 
 export type ProductSort = 'newest' | 'title' | 'price_asc' | 'price_desc';
 
@@ -96,6 +97,7 @@ export interface Address {
 }
 
 export interface CheckoutRequest {
+  expectedTotalCents: number;
   customerName: string;
   email: string;
   address: Address;
@@ -106,8 +108,8 @@ export interface CheckoutResult {
   status: OrderStatus;
   totalCents: number;
   currency: string;
-  checkoutUrl: string;
-  mode: 'test';
+  checkoutUrl: string | null;
+  mode: 'test' | 'mock';
 }
 
 export type OrderStatus =
@@ -116,7 +118,8 @@ export type OrderStatus =
   | 'PAYMENT_FAILED'
   | 'CANCELLED'
   | 'FULFILLED'
-  | 'REFUNDED';
+  | 'REFUNDED'
+  | 'NEEDS_REVIEW';
 
 export interface OrderSummary {
   id: string;
@@ -140,6 +143,8 @@ export interface OrderItem {
 }
 
 export interface Order extends OrderSummary {
+  checkoutUrl: string | null;
+  expiresAt: string;
   items: OrderItem[];
   customerName: string;
   email: string;
@@ -169,6 +174,8 @@ export interface StoreApi {
 
   listOrders(request: PageRequest, signal?: AbortSignal): Promise<Page<OrderSummary>>;
   getOrder(id: string, signal?: AbortSignal): Promise<Order>;
+  cancelOrder(id: string): Promise<Order>;
+  adminGetOrder(id: string, signal?: AbortSignal): Promise<Order>;
 
   adminListProducts(
     query: PageRequest & { q?: string },

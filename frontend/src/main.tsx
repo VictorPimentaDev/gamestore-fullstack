@@ -11,6 +11,7 @@ import { createRoutes } from './routes';
 async function start() {
   const store = new Store(localStorage, sessionStorage);
   if (import.meta.env.VITE_STORE_MODE === 'demo') {
+    store.signOut();
     const { createMockApi } = await import('./api/mock-api');
     const mock = createMockApi({ getToken: () => store.token, storage: null, latencyMs: 180 });
     store.api = mock; store.demo = true; store.simulatePayment = mock.simulatePayment.bind(mock);

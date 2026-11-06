@@ -23,6 +23,7 @@ export class Store {
   simulatePayment?: (id: string, outcome: 'PAID' | 'PAYMENT_FAILED') => Promise<void>;
 
   constructor(private readonly local: Storage, private readonly session: Storage) {
+    this.token = session.getItem('carthouse.session');
     this.api = createHttpApi({ baseUrl: '/api/v1', getToken: () => this.token, onUnauthorized: () => this.signOut() });
   }
 
@@ -32,7 +33,7 @@ export class Store {
       if (!Array.isArray(parsed)) return [];
       return parsed.filter((line): line is GuestLine => line !== null && typeof line === 'object' &&
         typeof line.id === 'string' && typeof line.slug === 'string' &&
-        Number.isSafeInteger(line.quantity) && line.quantity > 0 && line.quantity <= 999 &&
+        Number.isSafeInteger(line.quantity) && line.quantity > 0 && line.quantity <= 20 &&
         (line.target === undefined || (Number.isSafeInteger(line.target) && line.target > 0)) &&
         (line.userId === undefined || typeof line.userId === 'string'));
     } catch { return []; }
@@ -41,11 +42,12 @@ export class Store {
   async signIn(input: Credentials | Registration): Promise<void> {
     const result = 'name' in input ? await this.api.register(input) : await this.api.login(input);
     this.token = result.accessToken;
+    this.session.setItem('carthouse.session', result.accessToken);
     this.user = await this.api.me();
     await this.mergeGuest();
   }
 
-  signOut(): void { this.token = null; this.user = null; }
+  signOut(): void { this.token = null; this.user = null; this.session.removeItem('carthouse.session'); }
 
   async mergeGuest(): Promise<void> {
     if (!this.user) return;
@@ -65,7 +67,7 @@ export class Store {
   discardGuest(): void { this.local.setItem(GUEST, '[]'); }
 
   async cart(): Promise<Cart> {
-    if (this.user) return this.api.getCart();
+    if (this.token) return this.api.getCart();
     const items = await Promise.all(this.guest().map(async (line) => {
       try {
         const p = await this.api.getProduct(line.slug);
@@ -81,8 +83,8 @@ export class Store {
   }
 
   async setQuantity(id: string, slug: string, quantity: number): Promise<void> {
-    if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > 999) throw new Error('Enter a whole quantity from 0 to 999.');
-    if (this.user) {
+    if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > 20) throw new Error('Enter a whole quantity from 0 to 20.');
+    if (this.token) {
       if (quantity === 0) await this.api.removeCartItem(id);
       else await this.api.setCartItem(id, quantity);
     } else {
@@ -109,7 +111,8 @@ export class Store {
     this.session.setItem(storageKey, JSON.stringify({ key, fingerprint }));
     try {
       const result = await this.api.checkout(key, body);
-      if (result.mode !== 'test') throw new Error('Only test checkout is enabled.');
+      if (!['test', 'mock'].includes(result.mode)) throw new Error('Only test checkout is enabled.');
+      this.session.setItem(storageKey, JSON.stringify({ key, fingerprint, orderId: result.orderId }));
       return result;
     } catch (error) {
       // Explicit validation failures did not create an order; ambiguous failures keep the key.
@@ -118,7 +121,10 @@ export class Store {
     }
   }
 
-  finishCheckout(): void {
-    if (this.user) this.session.removeItem(`${ATTEMPT}.${this.user.id}`);
+  finishCheckout(orderId: string): void {
+    if (!this.user) return;
+    const key = `${ATTEMPT}.${this.user.id}`;
+    const saved: unknown = JSON.parse(this.session.getItem(key) ?? 'null');
+    if (saved && typeof saved === 'object' && 'orderId' in saved && saved.orderId === orderId) this.session.removeItem(key);
   }
 }
