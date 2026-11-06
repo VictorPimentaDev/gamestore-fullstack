@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,6 +21,7 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
 class OrderApiTest extends IntegrationTest {
@@ -202,6 +204,32 @@ class OrderApiTest extends IntegrationTest {
         for (Future<Integer> result : pool.invokeAll(racers)) {
           // A checkout may legitimately lose to a cancel that changed the cart (409), never 500.
           assertThat(result.get()).isLessThan(500);
+        }
+      }
+    }
+  }
+
+  @Test
+  void addingToTheCartWhileCancellingDoesNotDeadlock() throws Exception {
+    UUID game = insertProduct("game", 100, 1000);
+    for (int round = 0; round < 30; round++) {
+      UUID orderId = placeOrder(customer, game, 1, 100);
+
+      List<Callable<Integer>> racers =
+          List.of(
+              () -> cancel(customer, orderId).andReturn().getResponse().getStatus(),
+              () ->
+                  mvc.perform(
+                          put("/api/v1/cart/items/" + game)
+                              .header("Authorization", bearer(customer))
+                              .contentType(MediaType.APPLICATION_JSON)
+                              .content("{\"quantity\":1}"))
+                      .andReturn()
+                      .getResponse()
+                      .getStatus());
+      try (ExecutorService pool = Executors.newFixedThreadPool(racers.size())) {
+        for (Future<Integer> result : pool.invokeAll(racers)) {
+          assertThat(result.get()).isEqualTo(200);
         }
       }
     }

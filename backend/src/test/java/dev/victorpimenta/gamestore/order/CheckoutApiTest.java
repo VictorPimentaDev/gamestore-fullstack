@@ -342,17 +342,26 @@ class CheckoutApiTest extends IntegrationTest {
   }
 
   @Test
-  void expiryHasWholeSecondsSoARetrySendsTheProviderTheSameValue() throws Exception {
-    UUID orderId = placeOrder(customer, insertProduct("game", 1000, 5), 1, 1000);
+  void aCartOverTheLineCapCannotBeCheckedOut() throws Exception {
+    UUID last = null;
+    for (int i = 0; i < 51; i++) {
+      last = insertProduct("game-" + i, 100, 5);
+      addToCartBypassingTheCap(last);
+    }
 
-    java.time.Instant expiresAt =
-        jdbc.sql("SELECT expires_at FROM orders WHERE id = ?")
-            .param(orderId)
-            .query(java.time.OffsetDateTime.class)
-            .single()
-            .toInstant();
+    checkout(customer, "attempt-one", 5100)
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CART_TOO_LARGE"));
 
-    assertThat(expiresAt.getNano()).isZero();
+    assertThat(stockOf(last)).isEqualTo(5);
+    assertThat(orderCount()).isZero();
+  }
+
+  /** A cancelled order restores its lines without checking the cap, which is how a cart gets here. */
+  private void addToCartBypassingTheCap(UUID product) {
+    jdbc.sql("INSERT INTO cart_items (user_id, product_id, quantity) SELECT id, ?, 1 FROM users")
+        .param(product)
+        .update();
   }
 
   @Test

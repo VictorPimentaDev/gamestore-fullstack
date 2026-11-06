@@ -1,8 +1,9 @@
 package dev.victorpimenta.gamestore.order;
 
 /**
- * Stock is held only by PENDING_PAYMENT, PAID, FULFILLED and REFUNDED. CANCELLED, PAYMENT_FAILED and
- * NEEDS_REVIEW hold none, which is what makes every release and re-reservation exact.
+ * PENDING_PAYMENT, PAID and FULFILLED hold stock. CANCELLED, PAYMENT_FAILED and NEEDS_REVIEW hold
+ * none, which is what makes every release and re-reservation exact. REFUNDED never restocks: an
+ * admin corrects the stock by hand if the goods came back.
  */
 public enum OrderStatus {
   PENDING_PAYMENT,

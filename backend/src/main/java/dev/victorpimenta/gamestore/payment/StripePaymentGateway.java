@@ -7,7 +7,6 @@ import com.stripe.StripeClient;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.checkout.Session;
-import com.stripe.net.RequestOptions;
 import com.stripe.net.Webhook;
 import com.stripe.param.checkout.SessionCreateParams;
 import com.stripe.param.checkout.SessionCreateParams.LineItem;
@@ -81,13 +80,12 @@ class StripePaymentGateway implements PaymentGateway {
                       .build())
               .build());
     }
-    // One order, one session. Stripe rejects a reused key whose parameters differ, so everything
-    // above must be a pure function of the order.
-    RequestOptions options =
-        RequestOptions.builder().setIdempotencyKey("order-" + request.orderId()).build();
+    // No idempotency key per order: Stripe replays a saved 500 for at least 24 hours, which would make
+    // one failure permanent. A second session is harmless, as CheckoutService only hands out the one
+    // it attached. The SDK adds a key of its own, per call, for its network retries.
     Session session;
     try {
-      session = client.v1().checkout().sessions().create(params.build(), options);
+      session = client.v1().checkout().sessions().create(params.build());
     } catch (StripeException e) {
       throw new PaymentGatewayException("Stripe refused to create a checkout session", e);
     }

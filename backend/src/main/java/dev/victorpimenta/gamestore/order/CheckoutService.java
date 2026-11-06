@@ -16,7 +16,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -36,17 +35,20 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Turns a cart into an order in one transaction, then opens the payment session outside it, because
  * a slow provider must not hold row locks. If that call fails the order stays pending: replaying the
  * key retries it, and the sweeper releases the stock if nobody does.
+ *
+ * <p>Customers can only pay a session whose URL they were given, and the only URL ever given is the
+ * one attached to the order. That is what keeps an order from being paid twice or after cancelling.
  */
 @Service
 class CheckoutService {
 
-  record Outcome(OrderResponse order, String checkoutUrl, boolean replayed, String mode) {}
+  record Outcome(OrderResponse order, boolean replayed, String mode) {}
 
   private record Placed(OrderResponse order, boolean replayed) {}
 
   /**
-   * The payment session shares this expiry, so a retry repeats identical parameters. It must exceed
-   * Stripe's 30-minute minimum; the margin leaves room to retry after a provider failure.
+   * The payment session shares this expiry. It must exceed Stripe's 30-minute minimum, and the margin
+   * is the window for retrying after a provider failure. Past it, cancelling restores the cart.
    */
   private static final Duration ORDER_TTL = Duration.ofMinutes(35);
 
@@ -58,6 +60,7 @@ class CheckoutService {
   private final CartService carts;
   private final PaymentGateway gateway;
   private final ReturnUrls urls;
+  private final OrderService orderService;
   private final TransactionTemplate tx;
 
   CheckoutService(
@@ -66,12 +69,14 @@ class CheckoutService {
       CartService carts,
       PaymentGateway gateway,
       ReturnUrls urls,
+      OrderService orderService,
       TransactionTemplate tx) {
     this.orders = orders;
     this.products = products;
     this.carts = carts;
     this.gateway = gateway;
     this.urls = urls;
+    this.orderService = orderService;
     this.tx = tx;
   }
 
@@ -83,7 +88,13 @@ class CheckoutService {
           "An Idempotency-Key header of 8 to 128 characters (A-Z a-z 0-9 _ -) is required");
     }
     Placed placed = tx.execute(status -> place(userId, key, sha256(request.toString()), request));
-    return new Outcome(placed.order(), openPayment(placed.order()), placed.replayed(), gateway.mode());
+    OrderResponse order = placed.order();
+    if (order.status() == OrderStatus.PENDING_PAYMENT && order.checkoutUrl() == null) {
+      openPayment(order);
+      // Read back what was stored: the order may have been cancelled meanwhile, or a replay won.
+      order = orderService.get(order.id());
+    }
+    return new Outcome(order, placed.replayed(), gateway.mode());
   }
 
   private Placed place(UUID userId, String key, String requestHash, CheckoutRequest request) {
@@ -105,6 +116,10 @@ class CheckoutService {
     List<CartLine> lines = carts.lockLines(userId);
     if (lines.isEmpty()) {
       throw new ApiException(HttpStatus.BAD_REQUEST, "CART_EMPTY", "The cart is empty");
+    }
+    // Restoring a cancelled order can pass the cap, and past it the provider would refuse the order.
+    if (lines.size() > CartService.MAX_LINES) {
+      throw CartService.tooLarge();
     }
     Map<UUID, Product> locked =
         products.lockAllById(lines.stream().map(CartLine::productId).toList()).stream()
@@ -135,8 +150,7 @@ class CheckoutService {
             request,
             Product.CURRENCY,
             items,
-            // Whole seconds: the value must read back identically on a retry, and the database rounds.
-            Instant.now().plus(ORDER_TTL).truncatedTo(ChronoUnit.SECONDS));
+            Instant.now().plus(ORDER_TTL));
     if (order.getTotalCents() != request.expectedTotalCents()) {
       throw new ApiException(
               HttpStatus.CONFLICT, "PRICE_CHANGED", "The total changed since you last saw it")
@@ -150,10 +164,7 @@ class CheckoutService {
     return new Placed(OrderResponse.of(saved), false);
   }
 
-  private String openPayment(OrderResponse order) {
-    if (order.status() != OrderStatus.PENDING_PAYMENT || order.checkoutUrl() != null) {
-      return order.checkoutUrl();
-    }
+  private void openPayment(OrderResponse order) {
     PaymentSession session;
     try {
       session =
@@ -180,10 +191,9 @@ class CheckoutService {
           .with("orderId", order.id());
     }
     if (orders.attachPaymentSession(order.id(), session.id(), session.url()) == 0) {
-      // A concurrent replay attached first; both must hand out the same session.
-      return orders.findById(order.id()).map(Order::getCheckoutUrl).orElseThrow();
+      // Nobody will ever get this session's URL, so closing it is only tidiness.
+      orderService.expireQuietly(session.id());
     }
-    return session.url();
   }
 
   private static String sha256(String text) {

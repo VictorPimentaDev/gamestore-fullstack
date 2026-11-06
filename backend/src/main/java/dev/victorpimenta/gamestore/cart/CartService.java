@@ -9,13 +9,14 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The cart stores only product ids and quantities: prices are always read from the catalog. */
 @Service
 public class CartService {
 
   public static final int MAX_QUANTITY = 20;
-  private static final int MAX_LINES = 50;
+  public static final int MAX_LINES = 50;
 
   public record CartLine(UUID productId, int quantity) {}
 
@@ -58,7 +59,10 @@ public class CartService {
     return new Cart(items, subtotal, Product.CURRENCY);
   }
 
-  Cart setQuantity(UUID userId, UUID productId, int quantity) {
+  /** Takes the customer lock because the new row's foreign key would otherwise wait on it anyway. */
+  @Transactional
+  public Cart setQuantity(UUID userId, UUID productId, int quantity) {
+    lockCustomer(userId);
     Product product =
         products
             .findById(productId)
@@ -75,8 +79,7 @@ public class CartService {
             .query(Integer.class)
             .single();
     if (otherLines >= MAX_LINES) {
-      throw new ApiException(
-          HttpStatus.CONFLICT, "CART_TOO_LARGE", "A cart can hold at most " + MAX_LINES + " products");
+      throw tooLarge();
     }
     jdbc.sql(
             """
@@ -86,6 +89,11 @@ public class CartService {
         .params(userId, productId, quantity)
         .update();
     return view(userId);
+  }
+
+  public static ApiException tooLarge() {
+    return new ApiException(
+        HttpStatus.CONFLICT, "CART_TOO_LARGE", "A cart can hold at most " + MAX_LINES + " products");
   }
 
   Cart remove(UUID userId, UUID productId) {

@@ -34,13 +34,15 @@ interface OrderRepository extends JpaRepository<Order, UUID> {
   @Query("select o.id from Order o where o.status = :status and o.expiresAt < :now")
   List<UUID> findIdsByStatusExpiringBefore(OrderStatus status, Instant now, Limit limit);
 
-  /** First writer wins, so concurrent replays cannot replace a session already handed out. */
+  /** First writer wins, and never on an order that was cancelled while the session was opening. */
   @Transactional
   @Modifying
   @Query(
       """
       update Order o set o.paymentSessionId = :sessionId, o.checkoutUrl = :url
-      where o.id = :id and o.paymentSessionId is null
+      where o.id = :id
+        and o.paymentSessionId is null
+        and o.status = dev.victorpimenta.gamestore.order.OrderStatus.PENDING_PAYMENT
       """)
   int attachPaymentSession(UUID id, String sessionId, String url);
 }

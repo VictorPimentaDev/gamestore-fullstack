@@ -66,7 +66,7 @@ pointing at `/api/v1/webhooks/stripe`.
 | A tampered price | The client never sends a price. It sends the total it showed the customer, and the server answers 409 `PRICE_CHANGED` if that differs from its own total |
 | Overselling | Product rows are locked in id order, so stock is checked and taken atomically without deadlocks. A database `CHECK (stock >= 0)` backs this up |
 | A double click or retry | `Idempotency-Key` replays the same order. Each customer's checkouts run one at a time, so a duplicate waits for the first and then finds its order |
-| A slow or failing provider | The order commits first and the payment session opens outside the transaction. Replaying the key retries it, with Stripe's own idempotency key preventing a second session |
+| A slow or failing provider | The order commits first and the payment session opens outside the transaction. Replaying the key retries it. Only the session attached to the order is ever handed out, so an extra one cannot be paid, and an order cancelled in the meantime gets none |
 | An abandoned checkout | Orders expire after 35 minutes and release their stock. Safe on several instances |
 | A forged or replayed webhook | Signature and timestamp are verified first, and each event id applies once, in the same transaction as the status change |
 | A payment arriving after expiry | Honoured if the stock is still there. Otherwise the order goes to `NEEDS_REVIEW` for an admin, and nothing is oversold |

@@ -19,7 +19,7 @@ public interface PaymentGateway {
 
   record PaymentSession(String id, String url) {}
 
-  /** Safe to repeat for the same order: it must not open a second payable session. */
+  /** May open another session when repeated for one order; only the caller decides which is used. */
   PaymentSession createSession(PaymentRequest request);
 
   void expireSession(String sessionId);

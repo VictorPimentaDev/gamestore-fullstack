@@ -2,6 +2,7 @@
 
 Owned by the backend. Base path `/api/v1`, JSON, money in integer cents, currency `USD`,
 timestamps ISO-8601 UTC. Auth is `Authorization: Bearer <jwt>` (1 hour, no refresh token).
+Public routes ignore the header, so a token that expired mid-session does not break browsing or signing in.
 
 ## Errors
 
@@ -97,6 +98,7 @@ total from current prices and answers 409 `PRICE_CHANGED` if they differ. It nev
   order. `checkoutUrl` is `null` once the order has left `PENDING_PAYMENT`.
 - A failed attempt (`CART_EMPTY`, `OUT_OF_STOCK`, `PRICE_CHANGED`) has no side effects and does not consume the key.
 - Success reserves the stock and **empties the cart**.
+- 409 `CART_TOO_LARGE` if the cart holds over 50 lines, which restoring a cancelled order can cause. Remove some lines.
 - `mode` is `"test"` (Stripe test mode) or `"mock"` (no provider configured). Show it in the UI.
 - Mock mode needs no frontend logic: `checkoutUrl` is the same-origin page `/api/v1/mock-checkout/{sessionId}`,
   which offers success, failure and cancel, and redirects to the URLs below just as Stripe does.
@@ -110,6 +112,7 @@ total from current prices and answers 409 `PRICE_CHANGED` if they differ. It nev
 | Mock failure only | `/orders/{orderId}?checkout=failed` | Show the status (`PAYMENT_FAILED`) |
 
 A `PENDING_PAYMENT` order expires after 35 minutes: it becomes `CANCELLED` and its stock is released.
+If an order is cancelled while its session is still opening, checkout answers with status `CANCELLED` and a `null` `checkoutUrl`.
 
 ## Orders (authenticated, own orders only)
 
@@ -117,7 +120,7 @@ A `PENDING_PAYMENT` order expires after 35 minutes: it becomes `CANCELLED` and i
 |---|---|
 | `GET /orders?page=&size=` | 200 `Page<OrderSummary>`, newest first |
 | `GET /orders/{id}` | 200 `Order`, 404 if it is not yours. `checkoutUrl` lets the customer resume payment while pending |
-| `POST /orders/{id}/cancel` | 200 `Order`: stock released, items back in the cart. Repeating it is harmless. 409 `ILLEGAL_TRANSITION` if already paid |
+| `POST /orders/{id}/cancel` | 200 `Order`: stock released, items back in the cart. Repeating it is harmless. An order that already expired also answers 200, but its items do not come back. 409 `ILLEGAL_TRANSITION` for any other status |
 
 ## Admin (role `ADMIN`, otherwise 403)
 

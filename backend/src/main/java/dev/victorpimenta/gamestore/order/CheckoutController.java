@@ -63,7 +63,7 @@ class CheckoutController {
             order.status(),
             order.totalCents(),
             order.currency(),
-            outcome.checkoutUrl(),
+            order.checkoutUrl(),
             outcome.mode());
     return outcome.replayed()
         ? ResponseEntity.ok().header("Idempotency-Replayed", "true").body(body)

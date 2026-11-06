@@ -9,14 +9,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import dev.victorpimenta.gamestore.IntegrationTest;
+import dev.victorpimenta.gamestore.order.OrderService;
+import dev.victorpimenta.gamestore.order.OrderStatus;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -49,6 +53,8 @@ class StripeFlowTest extends IntegrationTest {
   static void stripeBase(DynamicPropertyRegistry registry) {
     registry.add("app.payment.stripe.api-base", STRIPE::baseUrl);
   }
+
+  @Autowired OrderService orderService;
 
   private String customer;
   private UUID game;
@@ -137,7 +143,54 @@ class StripeFlowTest extends IntegrationTest {
         .andExpect(jsonPath("$.checkoutUrl").value("https://checkout.stripe.com/c/pay/cs_test_stub"));
 
     assertThat(stockOf(game)).isEqualTo(3);
-    assertThat(STRIPE.requests.get(1).body()).isEqualTo(STRIPE.requests.get(0).body());
+  }
+
+  private List<String> expireCalls() {
+    return STRIPE.requests.stream()
+        .map(StubStripeServer.Recorded::path)
+        .filter(path -> path.endsWith("/expire"))
+        .toList();
+  }
+
+  private UUID onlyOrderId() {
+    return jdbc.sql("SELECT id FROM orders").query(UUID.class).single();
+  }
+
+  @Test
+  void anOrderCancelledWhileItsSessionIsBeingCreatedCannotBePaid() throws Exception {
+    addToCart(customer, game, 2);
+    STRIPE.beforeSessionResponse =
+        () -> orderService.transitionAsAdmin(onlyOrderId(), OrderStatus.CANCELLED);
+
+    checkout(customer, "attempt-one", 2000)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.status").value("CANCELLED"))
+        .andExpect(jsonPath("$.checkoutUrl").isEmpty());
+
+    assertThat(expireCalls()).containsExactly("/v1/checkout/sessions/cs_test_stub/expire");
+    assertThat(stockOf(game)).isEqualTo(5);
+    assertThat(
+            jdbc.sql("SELECT payment_session_id IS NULL FROM orders")
+                .query(Boolean.class)
+                .single())
+        .isTrue();
+  }
+
+  @Test
+  void onlyTheSessionAttachedFirstIsEverHandedOut() throws Exception {
+    String winner = "https://checkout.stripe.com/c/pay/cs_test_winner";
+    addToCart(customer, game, 2);
+    STRIPE.beforeSessionResponse =
+        () ->
+            jdbc.sql("UPDATE orders SET payment_session_id = 'cs_test_winner', checkout_url = ?")
+                .param(winner)
+                .update();
+
+    checkout(customer, "attempt-one", 2000)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.checkoutUrl").value(winner));
+
+    assertThat(expireCalls()).containsExactly("/v1/checkout/sessions/cs_test_stub/expire");
   }
 
   @Test

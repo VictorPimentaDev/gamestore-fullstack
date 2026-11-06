@@ -280,7 +280,7 @@ public class OrderService {
         .collect(Collectors.toMap(OrderItem::productId, OrderItem::quantity));
   }
 
-  private void expireQuietly(String sessionId) {
+  void expireQuietly(String sessionId) {
     if (sessionId == null) {
       return;
     }

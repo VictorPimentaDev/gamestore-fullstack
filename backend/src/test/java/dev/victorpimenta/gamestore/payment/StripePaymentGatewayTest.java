@@ -106,7 +106,6 @@ class StripePaymentGatewayTest {
     assertThat(call.method()).isEqualTo("POST");
     assertThat(call.path()).isEqualTo("/v1/checkout/sessions");
     assertThat(call.authorization()).isEqualTo("Bearer " + KEY);
-    assertThat(call.idempotencyKey()).isEqualTo("order-" + orderId);
 
     Map<String, String> form = formFields(call.body());
     assertThat(form)
@@ -125,14 +124,15 @@ class StripePaymentGatewayTest {
   }
 
   @Test
-  void aRetrySendsIdenticalParametersBecauseStripeRejectsAReusedKeyOtherwise() {
+  void aRetryIsAFreshRequestBecauseStripeReplaysSavedErrorsPerKey() {
     UUID orderId = UUID.randomUUID();
 
     gateway().createSession(request(orderId));
     gateway().createSession(request(orderId));
 
-    assertThat(stripe.requests.get(1).body()).isEqualTo(stripe.requests.get(0).body());
-    assertThat(stripe.requests.get(1).idempotencyKey()).isEqualTo(stripe.requests.get(0).idempotencyKey());
+    assertThat(stripe.requests.get(1).idempotencyKey())
+        .isNotBlank()
+        .isNotEqualTo(stripe.requests.get(0).idempotencyKey());
   }
 
   @Test
