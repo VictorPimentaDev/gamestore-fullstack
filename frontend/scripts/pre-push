@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+# Fail closed if the scanner is missing or either scan reports a finding.
+gitleaks git --redact --no-banner .
+gitleaks dir --redact --no-banner .

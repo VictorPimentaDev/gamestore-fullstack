@@ -46,3 +46,11 @@ Risk boundaries: API authorization is server-owned; no card fields, real keys/pa
 Current contract has only frontend proposal; backend integration remains unverified until backend confirms it.
 Docs rechecked: https://react.dev/reference/react, https://vite.dev/guide/, https://vitest.dev/guide/,
 https://reactrouter.com/start/data/routing and https://reactrouter.com/start/data/actions (React Router 8.5.1).
+
+## Completed evidence
+
+Slices 1–8 implemented and locally verified: 88 passing tests, lint/typecheck/build, browser demo flow,
+real-browser axe checks, original SVGs/screenshots, Docker build and non-root nginx smoke checks.
+Backend final deltas adopted in the adapter and consumer tests; no backend source imported.
+See VERIFICATION.md for checks, failed attempts, dependency advisory and integration prerequisites.
+Private push and connector PR outcome are recorded in the external RESULT handoff.

@@ -29,7 +29,7 @@ export function Catalog() {
       <button>Search</button><Link to="/#catalog">Reset</Link>
     </Form>
     {page.content.length ? <div className="game-grid">{page.content.map((p) => <article className="game" key={p.id}>
-      <Link to={`/games/${p.slug}`} className="game-art" aria-label={`View ${p.title}`}><Cover product={p} /></Link>
+      <Link to={`/games/${p.slug}`} className="game-art"><Cover product={p} /></Link>
       <div className="game-meta"><span>{p.platform} / {p.genre}</span><span>{p.stock > 0 ? 'IN STOCK' : 'SOLD OUT'}</span></div>
       <div className="game-title"><h3><Link to={`/games/${p.slug}`}>{p.title}</Link></h3><strong>{formatMoney(p.priceCents, p.currency)}</strong></div><p>{p.summary}</p>
     </article>)}</div> : <Empty title="No games on this shelf."><p>Try a different search or clear your filters.</p></Empty>}

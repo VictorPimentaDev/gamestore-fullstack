@@ -1,0 +1,44 @@
+name: Frontend
+on:
+  push:
+    branches: [main, 'opensource/frontend-*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run lint && npm run typecheck && npm test && npm run build
+        working-directory: frontend
+      - name: Scan history and directory including generated assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=8.30.1
+          archive="gitleaks_${version}_linux_x64.tar.gz"
+          scanner_dir="$(mktemp -d)"
+          curl --fail --silent --show-error --location "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${archive}" -o "${scanner_dir}/${archive}"
+          curl --fail --silent --show-error --location "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_checksums.txt" -o "${scanner_dir}/checksums.txt"
+          (cd "$scanner_dir" && grep " ${archive}$" checksums.txt | sha256sum --check --strict)
+          tar -xzf "${scanner_dir}/${archive}" -C "$scanner_dir" gitleaks
+          "${scanner_dir}/gitleaks" git --redact --no-banner .
+          "${scanner_dir}/gitleaks" dir --redact --no-banner .
+      - name: Validate frontend container build
+        run: docker build --memory=1g -t carthouse-frontend:ci frontend
