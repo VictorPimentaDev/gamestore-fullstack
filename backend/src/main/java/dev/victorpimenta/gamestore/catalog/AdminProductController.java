@@ -69,6 +69,11 @@ class AdminProductController {
             .map(ProductResponse::of));
   }
 
+  @GetMapping("/{id}")
+  ProductResponse get(@PathVariable UUID id) {
+    return ProductResponse.of(find(id));
+  }
+
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   ProductResponse create(@Valid @RequestBody ProductRequest request) {

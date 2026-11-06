@@ -116,5 +116,8 @@ class SecurityBoundaryTest extends IntegrationTest {
             .getResponse()
             .getContentAsString();
     assertThat(body).doesNotContain("postgres", "PostgreSQL");
+    mvc.perform(get("/actuator/health/readiness"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("UP"));
   }
 }

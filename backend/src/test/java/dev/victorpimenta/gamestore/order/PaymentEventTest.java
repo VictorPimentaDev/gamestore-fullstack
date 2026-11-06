@@ -74,6 +74,18 @@ class PaymentEventTest extends IntegrationTest {
   }
 
   @Test
+  void anEventIdIsOnlyEverAppliedOnceEvenIfTheOrderWouldAcceptItAgain() {
+    orderService.applyPaymentEvent(paid("evt_1", order, 2000));
+
+    // Force a state that a fresh payment event would move, so that only the event id can stop it.
+    setStatus("CANCELLED");
+    orderService.applyPaymentEvent(paid("evt_1", order, 2000));
+
+    assertThat(statusOf(order)).isEqualTo("CANCELLED");
+    assertThat(eventRows()).isEqualTo(1);
+  }
+
+  @Test
   void concurrentDeliveriesOfOneEventApplyOnce() throws Exception {
     orderService.applyPaymentEvent(new PaymentEvent("evt_x", Type.EXPIRED, order, 0, "usd"));
     PaymentEvent late = paid("evt_race", order, 2000);

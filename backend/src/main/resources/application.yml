@@ -25,6 +25,9 @@ management:
     health:
       probes:
         enabled: true
+      group:
+        readiness:
+          include: readinessState,db
 
 app:
   # Where the frontend is reachable; payment return URLs are built from it, never from client input.

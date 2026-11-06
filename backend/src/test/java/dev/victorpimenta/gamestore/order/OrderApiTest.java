@@ -9,7 +9,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import dev.victorpimenta.gamestore.IntegrationTest;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -135,6 +141,26 @@ class OrderApiTest extends IntegrationTest {
     assertThat(stockOf(game)).isEqualTo(5);
     mvc.perform(get("/api/v1/cart").header("Authorization", bearer(customer)))
         .andExpect(jsonPath("$.items.length()").value(1))
+        .andExpect(jsonPath("$.items[0].quantity").value(2));
+  }
+
+  @Test
+  void concurrentCancelsReleaseStockExactlyOnce() throws Exception {
+    UUID game = insertProduct("game", 1000, 5);
+    UUID orderId = placeOrder(customer, game, 2, 1000);
+
+    List<Callable<Integer>> cancels = new ArrayList<>();
+    for (int i = 0; i < 8; i++) {
+      cancels.add(() -> cancel(customer, orderId).andReturn().getResponse().getStatus());
+    }
+    try (ExecutorService pool = Executors.newFixedThreadPool(cancels.size())) {
+      for (Future<Integer> result : pool.invokeAll(cancels)) {
+        assertThat(result.get()).isEqualTo(200);
+      }
+    }
+
+    assertThat(stockOf(game)).isEqualTo(5);
+    mvc.perform(get("/api/v1/cart").header("Authorization", bearer(customer)))
         .andExpect(jsonPath("$.items[0].quantity").value(2));
   }
 

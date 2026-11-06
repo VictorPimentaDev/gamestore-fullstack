@@ -23,7 +23,7 @@ RFC 9457 `application/problem+json`:
 | 409 | `OUT_OF_STOCK` | `items: [{ productId, title, requested, available }]` |
 | 409 | `PRICE_CHANGED` | `expectedTotalCents`, `currentTotalCents` |
 | 422 | `IDEMPOTENCY_KEY_REUSED` (same key, different body) | |
-| 502 | `PAYMENT_PROVIDER_ERROR` (retry with the same key) | `orderId` |
+| 502 | `PAYMENT_PROVIDER_ERROR` (retry with the same key; if it keeps failing, `POST /orders/{orderId}/cancel` returns the items to the cart) | `orderId` |
 
 ## Shared shapes
 
@@ -35,7 +35,7 @@ Product     = { id, slug, title, summary, description, genre, platform, priceCen
 Cart        = { items: CartItem[], subtotalCents, currency }
 CartItem    = { productId, slug, title, coverUrl, quantity, unitPriceCents, lineTotalCents, availableStock }
 OrderStatus = "PENDING_PAYMENT"|"PAID"|"PAYMENT_FAILED"|"CANCELLED"|"FULFILLED"|"REFUNDED"|"NEEDS_REVIEW"
-OrderSummary= { id, status, totalCents, currency, createdAt, itemCount }
+OrderSummary= { id, status, totalCents, currency, createdAt, itemCount, email }
 Order       = OrderSummary & { items: OrderItem[], customerName, email, address: Address,
                                checkoutUrl: string|null, expiresAt }
 OrderItem   = { productId, title, quantity, unitPriceCents, lineTotalCents }
@@ -124,10 +124,11 @@ A `PENDING_PAYMENT` order expires after 35 minutes: it becomes `CANCELLED` and i
 | Request | Response |
 |---|---|
 | `GET /admin/products?q=&page=&size=` | 200 `Page<Product>`, inactive included |
+| `GET /admin/products/{id}` | 200 `Product`, inactive included |
 | `POST /admin/products` body: `Product` without `id`, `version`, `currency` | 201 `Product`, 400 `errors[]`, 409 `SLUG_TAKEN` |
 | `PUT /admin/products/{id}` same body plus required `version` | 200 `Product`, 409 `STALE_VERSION` |
 | `DELETE /admin/products/{id}` | 204, soft delete (`active=false`) |
-| `GET /admin/orders?status=&page=&size=` | 200 `Page<OrderSummary & { email }>` |
+| `GET /admin/orders?status=&page=&size=` | 200 `Page<OrderSummary>` |
 | `GET /admin/orders/{id}` | 200 `Order` |
 | `PATCH /admin/orders/{id}/status` `{ status }` | 200 `Order`, 409 `ILLEGAL_TRANSITION`, 409 `OUT_OF_STOCK` |
 
@@ -151,7 +152,7 @@ Allowed status changes. An admin can never mark a pending order as paid.
 
 | Request | Notes |
 |---|---|
-| `POST /webhooks/stripe` | Stripe only, authenticated by the `Stripe-Signature` header. Stripe mode only, otherwise 404 |
+| `POST /webhooks/stripe` | Stripe mode only, otherwise 404. Authenticated by the `Stripe-Signature` header. 400 `INVALID_SIGNATURE`, `INVALID_PAYLOAD` or `LIVE_MODE_REFUSED` |
 | `GET` / `POST /mock-checkout/{sessionId}` | HTML page and its form post. Mock mode only, otherwise 404 |
 
 ## Demo data

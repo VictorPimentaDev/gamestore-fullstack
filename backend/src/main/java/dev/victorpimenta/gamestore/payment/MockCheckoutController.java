@@ -37,11 +37,6 @@ class MockCheckoutController {
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Mock checkout</title>
-        <style>
-          body { font: 1rem/1.5 system-ui, sans-serif; max-width: 28rem; margin: 3rem auto; padding: 0 1rem; }
-          button, a { display: block; width: 100%%; box-sizing: border-box; margin-top: .75rem; padding: .75rem;
-                      font: inherit; text-align: center; }
-        </style>
       </head>
       <body>
         <main>
@@ -94,7 +89,7 @@ class MockCheckoutController {
     return ResponseEntity.ok()
         .header(
             "Content-Security-Policy",
-            "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
+            "default-src 'none'; base-uri 'none'; frame-ancestors 'none'")
         .body(PAGE.formatted(total, body));
   }
 

@@ -158,9 +158,25 @@ class AdminProductApiTest extends IntegrationTest {
   }
 
   @Test
+  void getsOneProductByIdIncludingInactiveOnes() throws Exception {
+    UUID hidden = insertProduct("hidden", "Hidden", "RPG", "PC", 1000, 3, false);
+
+    mvc.perform(get(ADMIN_PRODUCTS + "/" + hidden).header("Authorization", bearer(admin)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(hidden.toString()))
+        .andExpect(jsonPath("$.active").value(false))
+        .andExpect(jsonPath("$.version").value(0));
+    mvc.perform(get(ADMIN_PRODUCTS + "/" + UUID.randomUUID()).header("Authorization", bearer(admin)))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
   void customersCannotUseAnyAdminProductRoute() throws Exception {
     String customer = bearer(customerToken());
     UUID id = insertProduct("game", 1000, 1);
+
+    mvc.perform(get(ADMIN_PRODUCTS + "/" + id).header("Authorization", customer))
+        .andExpect(status().isForbidden());
 
     mvc.perform(get(ADMIN_PRODUCTS).header("Authorization", customer))
         .andExpect(status().isForbidden());
