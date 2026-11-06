@@ -31,3 +31,18 @@ Scope: `frontend/**`, `.github/workflows/frontend.yml`, `docs/storefront/**`. Cl
 - One idempotency key per checkout attempt, so double submits and retries replay the same order.
 - The server is the authority on price, stock and roles. The UI only reflects what it answers.
 - Empty, loading and error states on every data view. Keyboard and screen reader flows work. Motion respects `prefers-reduced-motion`.
+
+## Recovery — 2026-11-06
+
+Recovered HEAD `dda4772`; slices 1–2 committed, mock files preserved untracked. Baseline: 64 tests pass, typecheck passes.
+Scope reaches adapters/types/fixtures, router actions/loaders, pages/CSS/assets, consumer tests, frontend container/docs and frontend CI only.
+Execution: sequential recovery → one frontend track in this assigned worktree → verification/integration.
+1. Finish mock validation and commit existing mock with its tests.
+2. Test guest-cart merge, safe checkout redirect/retries, then implement shared session/cart services.
+3. Test navigation and purchase/admin flows, implement data-router pages with accessible pending/error/empty states.
+4. Add original SVG covers, responsive styles, Docker/nginx, documentation and CI secret scans.
+5. Run lint/typecheck/tests/build, browser review, both gitleaks scans; commit, private branch push and private PR.
+Risk boundaries: API authorization is server-owned; no card fields, real keys/payments, deployment, visibility changes or sibling edits.
+Current contract has only frontend proposal; backend integration remains unverified until backend confirms it.
+Docs rechecked: https://react.dev/reference/react, https://vite.dev/guide/, https://vitest.dev/guide/,
+https://reactrouter.com/start/data/routing and https://reactrouter.com/start/data/actions (React Router 8.5.1).
