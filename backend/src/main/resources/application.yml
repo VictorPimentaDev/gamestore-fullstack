@@ -1,0 +1,50 @@
+spring:
+  application:
+    name: gamestore-backend
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/gamestore}
+    username: ${DATABASE_USERNAME:gamestore}
+    password: ${DATABASE_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+server:
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+
+app:
+  # Where the frontend is reachable; payment return URLs are built from it, never from client input.
+  public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:5173}
+  jwt:
+    secret: ${APP_JWT_SECRET:}
+    ttl: PT1H
+  payment:
+    # mock lets anyone "pay" for free: local demos only. stripe accepts test-mode keys only.
+    provider: ${APP_PAYMENT_PROVIDER:mock}
+    stripe:
+      secret-key: ${STRIPE_SECRET_KEY:}
+      webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+      api-base: https://api.stripe.com
+  admin:
+    email: ${APP_ADMIN_EMAIL:}
+    password: ${APP_ADMIN_PASSWORD:}
+  demo-seed: ${APP_DEMO_SEED:false}
+  orders:
+    sweep-interval: PT1M
